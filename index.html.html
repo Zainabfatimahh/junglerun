@@ -1,0 +1,142 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Monkey Jungle Run</title>
+<meta name="claude:search" content="Monkey Jungle Run is a children's endless runner. A monkey jumps over logs, rocks and rivers, swings on vines and collects bananas to unlock hats. It has sound effects, three hearts and a bright cartoon jungle look.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap">
+<style>
+/* one-screen game: the jungle fills the frame, controls float on it */
+:root{color-scheme:dark;--bg:#0d3b2e;--fg:#fff8e1;--sun:#ffd23f;--berry:#ff5d73;--ink:#3b1f0b;--f:'Baloo 2',system-ui,sans-serif}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f);overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#app{box-sizing:border-box;height:100%;max-width:520px;margin:auto;padding-block:8px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#stage{position:relative;height:100%;border-radius:20px;overflow:hidden;border:4px solid var(--sun);box-sizing:border-box}
+#over[hidden]{display:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#over{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px;background:rgba(8,45,34,.72)}
+h1{margin:0;font-size:clamp(38px,12vw,56px);line-height:.95;color:var(--sun);text-shadow:0 4px 0 var(--ink),0 8px 0 rgba(0,0,0,.25);text-wrap:balance}
+p{margin:0;font-size:18px;max-width:28ch}
+button{font:800 24px var(--f);border:0;border-radius:999px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#go{background:var(--berry);color:#35040c;padding:8px 44px;box-shadow:0 6px 0 #a8273b}
+#go:active{transform:translateY(4px);box-shadow:0 2px 0 #a8273b}
+#snd{position:absolute;right:10px;top:54px;font-size:15px;background:var(--fg);color:var(--ink);padding:3px 12px}
+</style>
+<div id="app"><div id="stage">
+<canvas id="cv" aria-label="Jungle game. Tap to jump, hold to swing."></canvas>
+<div id="over">
+<h1 id="t">Monkey Jungle Run</h1>
+<p id="m">Tap to jump. Tap again to jump higher.<br>At a vine, jump and <b>keep holding</b> to swing.</p>
+<p id="u"></p>
+<button id="go">Play</button>
+</div>
+<button id="snd">Sound on</button>
+</div></div>
+<script>
+const $=id=>document.getElementById(id),cv=$('cv'),g=cv.getContext('2d'),TAU=Math.PI*2,W=400;
+let H=640,k=1,GY=520,run=false,hold=false,t=0,last=0,cam=0,speed=170,y=0,vy=0,jumps=0,vine=null,hearts=3,safe=0,bananas=0,score=0,nextX=0,things=[],fx=[],shake=0,best=0,total=0,endAt=-1000;
+const PX=90,HATS=[[0,'no hat'],[30,'red cap'],[80,'flower'],[150,'golden crown']];
+try{best=+localStorage.getItem('jr-best')||0;total=+localStorage.getItem('jr-total')||0}catch(e){}
+const hat=()=>HATS.filter(h=>total>=h[0]).length-1;
+function unlockText(){const n=HATS.find(h=>h[0]>total);$('u').textContent=n?(n[0]-total)+' more bananas to unlock the '+n[1]:'All hats unlocked!'}
+/* sound, made in the browser so no files are needed */
+let ac,muted=false,beat=0,music;
+function tone(f,d,type='sine',v=.15,to,delay=0){if(!ac||muted)return;const s=ac.currentTime+delay,o=ac.createOscillator(),a=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,s);if(to)o.frequency.exponentialRampToValueAtTime(to,s+d);a.gain.setValueAtTime(v,s);a.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(a).connect(ac.destination);o.start(s);o.stop(s+d)}
+const sfx={jump:()=>tone(300,.18,'square',.07,700),jump2:()=>tone(500,.2,'square',.07,1100),banana:()=>{tone(880,.08,'triangle',.18);tone(1320,.14,'triangle',.18,0,.07)},
+hit:()=>tone(220,.35,'sawtooth',.14,60),splash:()=>{for(let i=0;i<14;i++)tone(200+Math.random()*900,.12,'triangle',.05,80,i*.018)},vine:()=>tone(250,.6,'sine',.2,620),
+win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.2,'triangle',.16,0,i*.11)),over:()=>[523,440,349,262].forEach((f,i)=>tone(f,.3,'triangle',.16,0,i*.18))};
+const TUNE=[392,0,494,587,0,587,659,587,494,0,440,494,392,0,294,0];
+function startMusic(){stopMusic();music=setInterval(()=>{const n=TUNE[beat%16];if(n)tone(n,.16,'triangle',.06);if(beat%4==0)tone(98,.2,'sine',.14,70);if(beat%2)tone(2400,.03,'square',.012);beat++},170)}
+function stopMusic(){clearInterval(music)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopMusic();hold=false}else if(run)startMusic()});
+/* drawing */
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;if(!r.width)return;cv.width=r.width*d;cv.height=r.height*d;k=cv.width/W;const old=GY;H=cv.height/k;GY=H-Math.max(90,H*.2);y+=GY-old;draw()}
+function el(x,y,rx,ry,c,rot=0){g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,rot,0,TAU);g.fill()}
+function line(c,w,pts){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(pts[0],pts[1]);pts.length>6?g.bezierCurveTo(...pts.slice(2)):g.quadraticCurveTo(...pts.slice(2));g.stroke()}
+function scenery(){const sky=g.createLinearGradient(0,0,0,GY);sky.addColorStop(0,'#48c6ef');sky.addColorStop(1,'#d9f7c4');g.fillStyle=sky;g.fillRect(0,0,W,H);
+ el(320,110,38,38,'#ffd23f');el(320,110,52,52,'rgba(255,210,63,.3)');
+ for(let i=0;i<4;i++){const x=((i*150-cam*.05)%600+600)%600-100;el(x,90+i%2*60,34,14,'#fff');el(x+22,82+i%2*60,24,16,'#fff')}
+ for(let i=0;i<6;i++){const x=((i*110-cam*.18)%660+660)%660-110;el(x,GY,120,150+i%3*30,'#6cc58c')}
+ for(let i=0;i<5;i++){const x=((i*170-cam*.45)%850+850)%850-200,h=200+i%2*60;g.fillStyle='#8a5a33';g.fillRect(x-9,GY-h,18,h);
+  [[-30,8,40],[30,8,40],[0,-18,48]].forEach(([a,b,r])=>el(x+a,GY-h+b,r,r*.8,'#1f8a55'));el(x-10,GY-h-24,22,16,'#35a866')}
+ for(let i=0;i<7;i++){const x=i*70-(cam*.7%70);line('#14663f',5,[x,-5,x+18,40,x+Math.sin(t*2+i)*8,70]);el(x+9,30,13,6,'#2c9c5c',.5)}}
+function ground(){g.fillStyle='#8b5a2b';g.fillRect(0,GY,W,H-GY);g.fillStyle='#57b947';g.fillRect(0,GY,W,16);
+ for(let i=0;i<14;i++){const x=i*34-(cam%34);el(x,GY+15,18,6,'#57b947');el(x+12,GY+44+i%3*14,6,4,'#6e431d')}
+ for(const o of things)if(o.type=='river'||o.type=='vine'){const x=o.x-cam;if(x>W||x+o.w<0)continue;g.fillStyle='#1ea7d8';g.fillRect(x,GY,o.w,H-GY);g.fillStyle='#7fe0f5';
+  for(let a=8;a<o.w-12;a+=34)for(let b=0;b<3;b++)g.fillRect(x+a+Math.sin(t*3+b+a)*5,GY+14+b*26,16,4)}}
+function banana(x,y){g.save();g.translate(x,y);g.rotate(Math.sin(t*5+x*.05)*.2);el(0,0,17,17,'rgba(255,255,255,.35)');line('#e0a800',11,[-10,-7,-4,13,12,6]);line('#ffe14d',7,[-10,-7,-4,11,12,5]);g.restore()}
+function obstacle(o){const x=o.x-cam,m=x+o.w/2;
+ if(o.type=='log'){g.fillStyle='#7a4a22';g.fillRect(x,GY-28,o.w,30);el(x+o.w,GY-13,9,15,'#d9a066');el(x+o.w,GY-13,4,7,'#a8713d');el(x,GY-13,9,15,'#7a4a22');el(x+14,GY-28,10,5,'#57b947')}
+ else{el(m,GY-10,o.w/2,24,'#7d8791');el(m-7,GY-19,10,8,'#a9b4bd');el(m-8,GY-12,4,5,'#fff');el(m+8,GY-12,4,5,'#fff');el(m-8,GY-11,2,3,'#222');el(m+8,GY-11,2,3,'#222')}}
+function monkey(px,py,swing){const air=py<GY-1,p=t*14,B='#8a4b24',S='#f6c99a';g.save();g.translate(px,py);
+ if(safe>0&&Math.floor(t*12)%2)g.globalAlpha=.35;
+ line(B,6,[-12,-22,-46,-18,-44,-58,-28,-50]);
+ for(const s of[0,Math.PI]){const a=air?(s?-9:9):Math.sin(p+s)*13;line(B,8,[-3,-18,a*.4,-8,a,-2]);el(a+3,-2,7,4,S)}
+ el(0,-28,15,18,B);el(4,-24,9,12,S);
+ const hy=-55+(air?0:Math.abs(Math.sin(p))*2);
+ el(-12,hy,9,9,B);el(-12,hy,5,5,S);el(23,hy,8,8,B);el(23,hy,4,4,S);el(5,hy,20,19,B);
+ el(1,hy,9,11,S);el(14,hy,9,11,S);el(8,hy+8,14,10,S);
+ el(3,hy-2,4.5,5.5,'#fff');el(14,hy-2,4.5,5.5,'#fff');el(4.5,hy-1,2.5,3,'#222');el(15.5,hy-1,2.5,3,'#222');
+ line('#6b2d12',2.5,[2,hy+9,9,hy+(air?18:15),16,hy+8]);
+ const h=hat();if(h==1){el(5,hy-16,15,9,'#e8323c');g.fillStyle='#e8323c';g.fillRect(10,hy-17,20,5)}
+ if(h==2){for(let i=0;i<5;i++)el(-6+Math.cos(i*1.256)*7,hy-17+Math.sin(i*1.256)*7,5,5,'#ff5d9e');el(-6,hy-17,4,4,'#ffd23f')}
+ if(h==3){g.fillStyle='#ffd23f';g.beginPath();[[-9,-14],[-11,-32],[-2,-23],[5,-36],[12,-23],[21,-32],[19,-14]].forEach(([a,b],i)=>g[i?'lineTo':'moveTo'](a,hy+b));g.fill();el(5,hy-19,3,3,'#e8323c')}
+ if(swing)line(B,7,[-4,-34,0,-60,6,-80]),el(6,-80,5,5,S);else{const a=air?-18:Math.sin(p)*12;line(B,7,[-2,-34,a*.5-8,air?-44:-22,a-6,air?-52:-24])}
+ g.restore()}
+function hud(){g.font='800 22px "Baloo 2", system-ui';g.textBaseline='middle';
+ for(let i=0;i<3;i++){const x=26+i*30,c=i<hearts?'#ff3d5e':'rgba(0,0,0,.25)';el(x-5,24,7,7,c);el(x+5,24,7,7,c);g.fillStyle=c;g.beginPath();g.moveTo(x-11,27);g.lineTo(x,39);g.lineTo(x+11,27);g.fill()}
+ banana(140,28);g.textAlign='left';g.lineWidth=5;g.strokeStyle='#3b1f0b';g.fillStyle='#fff8e1';
+ const s=(txt,x,y)=>{g.strokeText(txt,x,y);g.fillText(txt,x,y)};s(bananas,162,30);g.textAlign='right';s('Score '+score,W-14,30)}
+function draw(){g.setTransform(k,0,0,k,0,0);if(shake>0)g.translate(Math.random()*8-4,Math.random()*8-4);scenery();ground();
+ for(const o of things){const x=o.x-cam;if(x>W+40||x+(o.w||0)<-40)continue;
+  if(o.type=='log'||o.type=='rock')obstacle(o);if(o.type=='banana')banana(x,GY-o.h);
+  if(o.type=='vine'){const m=x+o.w/2,end=vine==o?PX+6:m+Math.sin(t*2)*18,ey=vine==o?y-80:GY-135;line('#2f7d32',6,[m,0,(m+end)/2-12,ey/2,end,ey]);el(end,ey,11,7,'#7ed957',.6);
+   g.font='800 20px "Baloo 2", system-ui';g.textAlign='center';g.fillStyle='#3b1f0b';if(vine!=o&&x>PX-40)g.fillText('HOLD!',m,GY-170)}}
+ monkey(PX,y,!!vine);
+ for(const f of fx){g.globalAlpha=Math.min(1,f.a*2);el(f.x,f.y,f.r,f.r,f.c);g.globalAlpha=1}
+ hud()}
+/* game */
+function burst(x,y,c,n=14){for(let i=0;i<n;i++)fx.push({x,y,c,r:2+Math.random()*4,vx:Math.random()*240-120,vy:-Math.random()*260,a:.7})}
+function bananaAt(x,h){things.push({type:'banana',x,h})}
+function spawn(){const x=nextX,r=Math.random();let w;
+ if(x>900&&r<.18){w=270;things.push({type:'vine',x,w});for(let i=1;i<5;i++)bananaAt(x+w*i/5,95-Math.sin(i/5*Math.PI)*28)}
+ else if(r<.4){w=Math.min(150,speed*.48);things.push({type:'river',x,w});for(let i=0;i<3;i++)bananaAt(x+w*i/2,i==1?125:95)}
+ else if(r<.8){w=r<.6?46:40;things.push({type:r<.6?'log':'rock',x,w});for(let i=-1;i<2;i++)bananaAt(x+w/2+i*40,i?100:130)}
+ else{w=180;for(let i=0;i<5;i++)bananaAt(x+i*40,35)}
+ nextX=x+w+speed*1.15+Math.random()*120}
+function hurt(){hearts--;safe=1.8;shake=.3;sfx.hit();if(hearts<=0)end()}
+function press(){if(!run)return;hold=true;if(!vine&&jumps<2){vy=jumps?-520:-600;jumps++;sfx[jumps>1?'jump2':'jump']();burst(PX,y,'#fff8e1',6)}}
+function release(){hold=false;if(vine){vine.used=true;vine=null;vy=-320;jumps=1}}
+function update(dt){speed=Math.min(170+cam/90,300);cam+=speed*dt;safe-=dt;shake-=dt;
+ while(nextX<cam+W+200)spawn();
+ const wx=cam+PX;
+ const gap=things.find(o=>(o.type=='river'||o.type=='vine')&&!o.done&&wx>o.x+8&&wx<o.x+o.w-8);
+ if(!vine&&hold&&gap&&gap.type=='vine'&&!gap.used&&y<GY){vine=gap;sfx.vine()}
+ if(vine){const p=(wx-vine.x)/vine.w,to=GY-60+Math.sin(p*Math.PI)*30;y+=(to-y)*Math.min(1,dt*12);vy=0;
+  if(p>.94){vine.used=true;vine=null;vy=-480;jumps=1;burst(PX,y,'#7ed957')}}
+ else{vy+=1600*dt;y+=vy*dt;
+  if(gap){if(y>GY+55){sfx.splash();burst(PX,GY,'#bdefff',24);gap.done=true;y=GY-180;vy=0;jumps=1;hurt()}}
+  else if(y>=GY){y=GY;vy=0;jumps=0}}
+ for(const o of things){
+  if(o.type=='banana'&&!o.got&&Math.abs(o.x-wx)<30&&Math.abs(GY-o.h-(y-34))<42){o.got=true;bananas++;total++;sfx.banana();burst(PX+10,y-34,'#ffe14d',7);
+   if(HATS.some(h=>h[0]==total&&h[0])){sfx.win();burst(PX,y-70,'#ff5d9e',40)}}
+  if((o.type=='log'||o.type=='rock')&&safe<=0&&!o.done&&wx+12>o.x&&wx-12<o.x+o.w&&y>GY-24){o.done=true;burst(PX+16,GY-20,'#fff',10);hurt()}}
+ things=things.filter(o=>!o.got&&o.x+(o.w||30)>cam-60);
+ score=Math.floor(cam/20)+bananas*10}
+function frame(now){if(!run)return;const dt=Math.min((now-last)/1000,.033);last=now;t+=dt;update(dt);
+ for(const f of fx){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=600*dt;f.a-=dt}fx=fx.filter(f=>f.a>0);draw();if(run)requestAnimationFrame(frame)}
+function start(){if(performance.now()-endAt<600)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ cam=0;speed=170;y=GY;vy=jumps=bananas=score=0;vine=null;hold=false;hearts=3;safe=shake=0;things=[];fx=[];nextX=520;run=true;$('over').hidden=true;$('go').blur();
+ startMusic();last=performance.now();requestAnimationFrame(frame)}
+function end(){run=false;vine=null;endAt=performance.now();stopMusic();sfx.over();const nb=score>best;if(nb)best=score;
+ try{localStorage.setItem('jr-best',best);localStorage.setItem('jr-total',total)}catch(e){}
+ $('t').textContent=nb?'New best!':'Good run!';$('m').textContent=bananas+' bananas. Score '+score+'. Best '+best+'.';unlockText();$('go').textContent='Play again';$('over').hidden=false}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}press()});
+cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',release);cv.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('keydown',e=>{if(run&&(e.code=='Space'||e.code=='ArrowUp')){e.preventDefault();if(!e.repeat)press()}});
+addEventListener('keyup',e=>{if(e.code=='Space'||e.code=='ArrowUp')release()});
+$('go').addEventListener('click',start);
+$('snd').addEventListener('click',()=>{muted=!muted;$('snd').textContent=muted?'Sound off':'Sound on';$('snd').blur()});
+unlockText();y=GY;new ResizeObserver(size).observe($('stage'));
+</script>
+
+</body></html>
