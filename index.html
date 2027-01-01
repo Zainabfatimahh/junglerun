@@ -225,8 +225,8 @@ function spawn(){const x=nextX,r=Math.random();let w;
  if(!(marks&2)&&x>goal*.25){marks|=2;add('rocket',x+w+speed*.8,40)}
  if(Math.random()<.18)add(['magnet','slow','heart'][Math.random()*3|0],x+w+speed*.5,80);
  nextX=x+w+speed*(1.1-Math.min(lv,20)*.01)+Math.random()*120}
-function hurt(){safe=1.6;gt=gt>0?4.5:5;if(shield>0){shield=0;return}hearts--;tone(220,.35,'sawtooth',.14,60);if(hearts<=0)end(cleared)}
-function press(){if(!run)return;hold=true;const a=A[who];if(!vine&&jumps<a[6]){vy=-(jumps?a[5]-80:a[5]);jumps++;tone(jumps>1?500:300,.18,'square',.07,jumps>1?1100:700)}}
+function hurt(){safe=1.6;gt=gt>0?4.5:5;if(shield>0){shield=0;return}hearts--;tone(220,.35,'sawtooth',.14,60);if(hearts<=0)caught()}
+function press(){if(scene&&performance.now()-s0>2000)s0=-1e9;if(!run)return;hold=true;const a=A[who];if(!vine&&jumps<a[6]){vy=-(jumps?a[5]-80:a[5]);jumps++;tone(jumps>1?500:300,.18,'square',.07,jumps>1?1100:700)}}
 function release(){hold=false;if(vine){vine.used=true;vine=null;vy=-320;jumps=1}}
 function update(dt){speed=Math.min(300+lv*2+cam/80,520)*(rocket>0?1.7:slow>0?.65:1)*RIDES[ride][3];magnet-=dt;slow-=dt;
  if(lv%10==9){coco-=dt;if(coco<=0&&rocket<=0&&gt>0&&ride!=5){coco=3.5;add('coco',cam+W+40,0,34)}}cam+=speed*dt;safe-=dt;gt-=dt;shield-=dt;
@@ -278,8 +278,22 @@ function end(won){land(false);run=false;$('pb').hidden=true;vine=null;endAt=perf
  try{localStorage.setItem('jr-best',best);localStorage.setItem('jr-open',open);localStorage.setItem('jr-keys',keys)}catch(e){}
  $('t').textContent=all?'You finished the adventure!':won?'Level complete!':'Try again!';$('m').textContent='⭐'.repeat(n)+' '+bananas+' bananas. Score '+score+'. Best '+best+'.';$('go').textContent=won&&!all?'Play next level':'Play again';menu();show('home');$('over').hidden=false;if(nb){$('over').hidden=true;$('ps').textContent=score+' points';$('party').hidden=false;party=1;things=[];fx=[];safe=shield=rocket=0;jingle([523,659,784,659,784,1047]);requestAnimationFrame(dance)}}
 function land(on){$('stage').classList.toggle('land',on&&matchMedia('(orientation:portrait) and (pointer:coarse)').matches);size()}
-addEventListener('resize',()=>land(run||paused));
-let paused=false;
+addEventListener('resize',()=>land(run||paused||scene));
+let paused=false,scene=false,s0=0;
+function caught(){run=false;scene=true;s0=performance.now();stopMusic();$('pb').hidden=true;vine=null;safe=shield=rocket=0;things=[];fx=[];jingle([392,330,262]);requestAnimationFrame(chase)}
+function chase(now){const s=Math.max(0,(now-s0)/1000);if(s>=10){scene=false;gt=0;end(cleared);return}
+ t+=.016;g.setTransform(k,0,0,k,0,0);scenery();ground();
+ const mid=W/2;let gx=mid-75,x=mid+55,y=GY,r=0,sx=1,sy=1,say='Uh oh!';
+ if(s<2){gx=-80+(mid+5)*s/2;x+=Math.sin(s*40)*3}
+ else if(s<4){x=mid+20+Math.sin(s*30)*10;y=GY-80;say='Got you!'}
+ else if(s<6.5){const a=(s-4)*9;x=mid+Math.cos(a)*85;y=GY-110+Math.sin(a)*70;r=a*2;say='Wheee!'}
+ else if(s<8){sx=1.6;sy=.3;say='BONK!'}
+ else{gx+=Math.sin(s*12)*6;say='Ha ha ha!'}
+ gt=2.5;g.save();g.translate(gx-40,s>8?-Math.abs(Math.sin(s*9))*24:0);gorilla();g.restore();
+ g.save();g.translate(x,y-35);g.rotate(r);g.translate(0,35);g.scale(sx,sy);animal(0,0);g.restore();
+ g.textAlign='center';g.textBaseline='middle';if(s>6.5){g.font='26px system-ui';g.fillStyle='#000';for(let i=0;i<3;i++){const a=s*5+i*2.1;g.fillText('⭐',x+Math.cos(a)*34,y-(s<8?35:85)+Math.sin(a)*10)}}
+ g.font='800 40px "Baloo 2",system-ui';g.lineWidth=7;g.strokeStyle='#3b1f0b';g.fillStyle='#fff8e1';g.strokeText(say,mid,GY-230);g.fillText(say,mid,GY-230);
+ requestAnimationFrame(chase)}
 function pause(){if(!run)return;release();run=false;paused=true;stopMusic();$('pause').hidden=false;$('pb').hidden=true}
 function resume(){if(!paused)return;paused=false;run=true;$('pause').hidden=true;$('pb').hidden=false;$('res').blur();startMusic();last=performance.now();requestAnimationFrame(frame)}
 $('pb').addEventListener('click',pause);$('res').addEventListener('click',resume);
