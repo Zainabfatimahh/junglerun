@@ -11,6 +11,7 @@
 html,body{height:100%;margin:0}
 body{background:var(--sky);color:var(--ink);font-family:'Baloo 2',system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
 #stage{position:relative;height:100%}
+#stage.land{position:fixed;top:0;left:0;width:100vh;width:100dvh;height:100vw;transform-origin:0 0;transform:translateX(100vw) rotate(90deg);z-index:5}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 #over{position:absolute;inset:0;display:flex;overflow:auto;padding:12px}
 #over[hidden]{display:none}
@@ -104,7 +105,7 @@ const TUNE=[392,0,494,587,0,587,659,587,494,0,440,494,392,0,294,0];
 function stopMusic(){clearInterval(music)}
 function startMusic(){stopMusic();music=setInterval(()=>{const n=TUNE[beat%16];if(n)tone(n,.16,'triangle',.06);if(beat%4==0)tone(98,.2,'sine',.14,70);beat++},170)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){hold=false;pause()}});
-function size(){const r=cv.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);if(!r.width)return;cv.width=r.width*d;cv.height=r.height*d;k=Math.min(cv.width/400,cv.height/560);W=cv.width/k;H=cv.height/k;const old=GY;GY=H-Math.max(90,H*.2);y+=GY-old;draw()}
+function size(){const d=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;if(!w)return;cv.width=w*d;cv.height=h*d;k=Math.min(cv.width/400,cv.height/(w>h?460:560));W=cv.width/k;H=cv.height/k;const old=GY;GY=H-Math.max(90,H*.2);y+=GY-old;draw()}
 function el(x,y,rx,ry,c,rot=0){g.fillStyle=c;g.beginPath();g.ellipse(x,y,rx,ry,rot,0,TAU);g.fill()}
 function line(c,w,p){g.strokeStyle=c;g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(p[0],p[1]);p.length>6?g.bezierCurveTo(...p.slice(2)):g.quadraticCurveTo(...p.slice(2));g.stroke()}
 function scenery(){if(ride==5){g.fillStyle='#0b1030';g.fillRect(0,0,W,H);const go=(x,s)=>((x-cam*s)%(W+300)+W+300)%(W+300)-150;
@@ -270,18 +271,20 @@ function menu(){today();$('shop').innerHTML=HATS.map((h,i)=>`<button data-h="${i
  $('perk').textContent=A[who][0]+': '+A[who][8]+'. You have '+keys+' 🔑';$('ln').textContent='Level '+(lv+1)+' of 100: '+L[lv%6][0]+'. Mission: collect '+word()+(lv%10==9?'. Boss level! ':'. ')+'⭐'.repeat(stars[lv]||0)}
 $('card').addEventListener('click',e=>{const d=(e.target.closest('button')||e.target).dataset;if(d.go){show(d.go);return}if(d.ad){watch(()=>{if(d.ad=='keys')keys++;else wallet+=50});return}if(d.v){const v=+d.v;if(!rides.includes(v)){if(RIDES[v][4]){watch(()=>{ads[v]=(ads[v]||0)+1;if(ads[v]>=RIDES[v][4]){rides.push(v);ride=v}});return}if(keys-spent<RIDES[v][2])return;spent+=RIDES[v][2];rides.push(v)}ride=v;save()}else if(d.w){const w=+d.w;if(!accs.includes(w)){if(wallet<ACC[w][1])return;wallet-=ACC[w][1];accs.push(w)}acc=w;save()}else if(d.h){const h=+d.h;if(!owned.includes(h)){if(wallet<HATS[h][1])return;wallet-=HATS[h][1];owned.push(h)}hat=h;save()}else if(d.a)who=+d.a;else if(d.l)lv=+d.l;else return;things=[];cam=0;menu();draw()});
 function start(){if(performance.now()-endAt<600)return;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
- cam=0;speed=300;kc=0;cleared=false;full=0;got=rocket=marks=magnet=slow=0;coco=3;y=GY;vy=jumps=bananas=score=0;vine=null;hold=false;hearts=A[who][7];safe=0;shield=ride==3?20:0;magnet=ride==4?15:0;things=[];fx=[];nextX=Math.max(520,W+60);run=true;paused=false;PX=125;gt=lv%10==9?5:0;$('pb').hidden=false;$('pause').hidden=true;$('over').hidden=true;$('go').blur();
+ land(true);cam=0;speed=300;kc=0;cleared=false;full=0;got=rocket=marks=magnet=slow=0;coco=3;y=GY;vy=jumps=bananas=score=0;vine=null;hold=false;hearts=A[who][7];safe=0;shield=ride==3?20:0;magnet=ride==4?15:0;things=[];fx=[];nextX=Math.max(520,W+60);run=true;paused=false;PX=125;gt=lv%10==9?5:0;$('pb').hidden=false;$('pause').hidden=true;$('over').hidden=true;$('go').blur();
  startMusic();last=performance.now();requestAnimationFrame(frame)}
-function end(won){run=false;$('pb').hidden=true;vine=null;endAt=performance.now();stopMusic();jingle(won?[523,659,784,1047]:[523,440,349,262]);const all=won&&lv==99;const nb=score>best;best=Math.max(best,score);
+function end(won){land(false);run=false;$('pb').hidden=true;vine=null;endAt=performance.now();stopMusic();jingle(won?[523,659,784,1047]:[523,440,349,262]);const all=won&&lv==99;const nb=score>best;best=Math.max(best,score);
  wallet+=bananas;let n=0;if(won){n=1+full+(bananas>=30);stars[lv]=Math.max(stars[lv]||0,n);prog(2,1);open=Math.max(open,Math.min(100,lv+2));if(lv<99)lv++}save();
  try{localStorage.setItem('jr-best',best);localStorage.setItem('jr-open',open);localStorage.setItem('jr-keys',keys)}catch(e){}
  $('t').textContent=all?'You finished the adventure!':won?'Level complete!':'Try again!';$('m').textContent='⭐'.repeat(n)+' '+bananas+' bananas. Score '+score+'. Best '+best+'.';$('go').textContent=won&&!all?'Play next level':'Play again';menu();show('home');$('over').hidden=false;if(nb){$('over').hidden=true;$('ps').textContent=score+' points';$('party').hidden=false;party=1;things=[];fx=[];safe=shield=rocket=0;jingle([523,659,784,659,784,1047]);requestAnimationFrame(dance)}}
+function land(on){$('stage').classList.toggle('land',on&&matchMedia('(orientation:portrait) and (pointer:coarse)').matches);size()}
+addEventListener('resize',()=>land(run||paused));
 let paused=false;
 function pause(){if(!run)return;release();run=false;paused=true;stopMusic();$('pause').hidden=false;$('pb').hidden=true}
 function resume(){if(!paused)return;paused=false;run=true;$('pause').hidden=true;$('pb').hidden=false;$('res').blur();startMusic();last=performance.now();requestAnimationFrame(frame)}
 $('pb').addEventListener('click',pause);$('res').addEventListener('click',resume);
 $('re').addEventListener('click',()=>{endAt=-1000;start()});
-$('home').addEventListener('click',()=>{paused=false;things=[];fx=[];cam=0;y=GY;PX=90;save();$('pause').hidden=true;$('over').hidden=false;menu();show('home');draw()});
+$('home').addEventListener('click',()=>{land(false);paused=false;things=[];fx=[];cam=0;y=GY;PX=90;save();$('pause').hidden=true;$('over').hidden=false;menu();show('home');draw()});
 addEventListener('keydown',e=>{if(e.code=='Escape'||e.code=='KeyP'||e.code=='Space'){if(run||paused)e.preventDefault();if(!e.repeat)paused?resume():pause()}});
 function dance(){if(!party)return;t+=.016;g.setTransform(k,0,0,k,0,0);scenery();ground();const me=who;for(let i=0;i<A.length;i++){who=i;animal(W*(i%5+.5)/5+Math.sin(t*6+i)*8,GY-(i<5?120:0)-Math.abs(Math.sin(t*8+i))*34)}who=me;requestAnimationFrame(dance)}
 $('pc').addEventListener('click',()=>{party=0;$('party').hidden=true;$('over').hidden=false;draw()});
